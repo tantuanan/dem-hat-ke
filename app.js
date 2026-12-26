@@ -19,6 +19,7 @@ const net={ok:false,db:null,seen:{},cb:null,keys:[],
     if(!this.db){save('net:'+key,state);this.ok=true;return true}
     const {error}=await this.db.from('room_states').upsert({room_code:key,state,updated_at:new Date().toISOString()},{onConflict:'room_code'});
     this.mark(!error);return !error},
+  async get(key){if(!this.db)return load('net:'+key,null);const {data,error}=await this.db.from('room_states').select('state').eq('room_code',key).maybeSingle();if(error)throw error;return data?.state??null},
   async poll(){if(!this.keys.length)return;
     if(!this.db){this.keys.forEach(k=>this.got(k,load('net:'+k,null)));this.mark(true);return}
     const {data,error}=await this.db.from('room_states').select('room_code,state').in('room_code',this.keys);
@@ -42,6 +43,31 @@ function blackout(text){const d=$('#dark'),x=$('#darkText');if($('#dlg').open)$(
 /* ---------- mặt nạ ---------- */
 function maskSvg(m){const n=m.moc?m.den?m.do?3:2:1:0;const [face,brow,mark]=[['#d9d6cb','#3a3a36','#8b8f7c'],['#1d1a1b','#f0e8da','#b3302a'],['#a8281f','#17100e','#f0e0c4'],['#fbf9f4','none','none']][n];
   return `<svg viewBox="0 0 200 250" role="img" aria-label="Mặt nạ, đã gỡ ${n} lớp"><path d="M100 8c56 0 82 38 80 98-2 66-38 132-80 134-42-2-78-68-80-134C18 46 44 8 100 8z" fill="${face}" stroke="#e0ab52" stroke-width="3"/>${n<3?`<path d="M42 92c14-24 36-24 48-6M158 92c-14-24-36-24-48-6" fill="none" stroke="${brow}" stroke-width="11" stroke-linecap="round"/><path d="M48 112c12-10 28-10 38 0-10 9-28 9-38 0zM152 112c-12-10-28-10-38 0 10 9 28 9 38 0z" fill="#fff" stroke="${brow}" stroke-width="3"/><circle cx="68" cy="112" r="5"/><circle cx="132" cy="112" r="5"/><path d="M100 40v34M84 48c6 8 26 8 32 0M34 140c14 6 24 20 26 38M166 140c-14 6-24 20-26 38" stroke="${mark}" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M76 192c14-10 34-10 48 0-14 8-34 8-48 0z" fill="#7c1512"/>`:''}</svg>`}
+
+/* ---------- Lá Mặt: mỗi lần trống vang thêm một nét ---------- */
+const okPath=s=>typeof s==='string'&&s.length<2500&&/^M[\d ML]+$/.test(s);
+const strokes=a=>(Array.isArray(a)?a:[]).filter(okPath);
+const NET=['#1d1a1b','#a8281f','#5d6352','#8a5a1e','#33415c'];
+const faceSvg=(a,id='',name='')=>`<svg ${id?`id="${id}"`:''} class="lamat" viewBox="0 0 200 250" role="img" aria-label="Lá Mặt ${esc(name)}, ${strokes(a).length} nét"><path d="M100 8c56 0 82 38 80 98-2 66-38 132-80 134-42-2-78-68-80-134C18 46 44 8 100 8z" fill="#fbf9f4" stroke="#8a7a68" stroke-width="2"/><path d="M50 112c11-8 25-8 35 0M115 112c10-8 24-8 35 0M82 192c12 5 24 5 36 0" fill="none" stroke="#d3c7b6" stroke-width="2.5" stroke-linecap="round"/>${strokes(a).map((s,i)=>`<path d="${s}" fill="none" stroke="${NET[i%NET.length]}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
+let net1='';
+function drawFace(){const a=strokes(P.out.mat),left=(P.pub.loops||0)-a.length;net1='';
+  dialog(`<h2 id="dlgTitle">Lá Mặt của bạn</h2><p>${left>0?`Vẽ một nét, không nhấc tay. Còn ${left} nét. Nét đã giữ thì không xóa được.`:'Mỗi lần trống vang, mặt này thêm một nét.'}</p><div class="maskbox">${faceSvg(a,'lm')}</div>${left>0?'<div class="row"><button class="btn main" data-act="keepnet" id="kn" disabled>Giữ nét này</button><button class="btn" data-act="mat">Vẽ lại</button></div>':''}`);
+  if(left<=0)return;const s=$('#lm'),NS='http://www.w3.org/2000/svg';let pts=null,el;s.classList.add('ve');
+  const at=e=>{const r=s.getBoundingClientRect(),c=(v,m)=>Math.max(0,Math.min(m,Math.round(v)));return [c((e.clientX-r.left)/r.width*200,200),c((e.clientY-r.top)/r.height*250,250)]};
+  const draw=()=>el.setAttribute('d',net1='M'+pts.map(p=>p.join(' ')).join('L'));
+  s.onpointerdown=e=>{if(net1)return;e.preventDefault();s.setPointerCapture(e.pointerId);pts=[at(e)];el=document.createElementNS(NS,'path');for(const [k,v] of Object.entries({fill:'none',stroke:NET[a.length%NET.length],'stroke-width':7,'stroke-linecap':'round','stroke-linejoin':'round'}))el.setAttribute(k,v);s.append(el)};
+  s.onpointermove=e=>{if(!pts||pts.length>220)return;const p=at(e),l=pts[pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])<2)return;pts.push(p);draw()};
+  s.onpointerup=s.onpointercancel=()=>{if(!pts)return;if(pts.length<2)pts.push([...pts[0]]);draw();pts=null;$('#kn').disabled=false}}
+
+/* ---------- giấy tờ kèm thư ---------- */
+const soRows=(a,n=10)=>Array.from({length:n},(_,i)=>{const r=Array.isArray(a)?a[i]:null;return [String(r?.[0]??'').slice(0,60),String(r?.[1]??'').slice(0,60)]});
+const table=(h,rows)=>`<table><thead><tr>${h.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const soTable=a=>table(['','Họ tên','Việc trong nghề'],soRows(a).map((r,i)=>[i+1,...r]));
+function paper(g,edit){const h=`<h3>${esc(g.title)}</h3>`;
+  if(g.kind==='hinh')return `<section class="giay hinh">${h}${img(g.svg,'art',g.title)}</section>`;
+  if(g.kind==='bang')return `<section class="giay">${h}${table(g.head,g.rows)}</section>`;
+  if(g.kind==='so')return `<section class="giay">${h}${edit?`<div class="so">${soRows(P.out.so,g.rows).map((r,i)=>`<b>${i+1}</b><input data-so="${i}" data-c="0" maxlength="60" aria-label="Dòng ${i+1}, họ tên" placeholder="Họ tên" value="${esc(r[0])}"><input data-so="${i}" data-c="1" maxlength="60" aria-label="Dòng ${i+1}, việc trong nghề" placeholder="Việc" value="${esc(r[1])}">`).join('')}</div>`:soTable([])}</section>`;
+  return `<section class="giay ${g.gach?'gach':''}">${h}${g.body.map(b=>`<p>${esc(b)}</p>`).join('')}${g.ky?`<p class="ky">${esc(g.ky)}</p>`:''}${g.cuoi?`<p class="cuoi">${esc(g.cuoi)}</p>`:''}</section>`}
 
 /* ---------- hộp thoại ---------- */
 function dialog(html){const d=$('#dlg');d.innerHTML=`<div class="closebar"><button data-act="close" aria-label="Đóng">×</button></div><div class="sheet">${html}</div>`;if(!d.open)d.showModal();d.scrollTop=0}
@@ -76,7 +102,9 @@ async function checkPlayer(m){const k=`${m.room}:${m.role}:${m.pin}`;if(!net.db)
 /* ---------- người chơi ---------- */
 let P={pub:null,mine:null,out:{}},fxSeen=0;
 const pubKey=r=>`${r}:ban`;
-function startPlayer(){view='player';tab='ban';P={pub:null,mine:null,out:load(`hk-out-${me.room}-${me.role}`,{})};fxSeen=load(`hk-fx-${me.room}-${me.role}`,0);render();
+async function startPlayer(){
+  if(!localStorage.getItem(`hk-out-${me.room}-${me.role}`)){const o=await net.get(`${me.room}:${me.role}:${me.pin}:out`).catch(()=>null);if(o)save(`hk-out-${me.room}-${me.role}`,o)}
+  view='player';tab='ban';P={pub:null,mine:null,out:load(`hk-out-${me.room}-${me.role}`,{})};fxSeen=load(`hk-fx-${me.room}-${me.role}`,0);render();
   const mk=`${me.room}:${me.role}:${me.pin}`;
   net.watch([pubKey(me.room),mk],(k,s)=>{
     if(k===mk){P.mine=s}else{const first=!P.pub;if(P.pub&&P.pub.game!==s.game){P.out={};localStorage.removeItem(`hk-seen-${me.room}-${me.role}`)}
@@ -89,8 +117,11 @@ const seeCard=id=>{const s=seenIds();s.add(id);save(`hk-seen-${me.room}-${me.rol
 function playerHtml(){const p=P.pub,mine=P.mine||{cards:[],letters:[]};if(!p)return `<main><div class="empty">Đang vào phòng…</div></main>`;
   const seen=seenIds(),open=p.open||[],own=(mine.cards||[]).filter(c=>!open.some(o=>o.id===c.id));
   const nOwn=own.filter(c=>!seen.has(c.id)).length+(mine.letters||[]).filter(l=>!seen.has(l.id)).length;
+  const matLeft=(p.loops||0)-strokes(P.out.mat).length;
   const b=p.ballot,voted=b&&P.out.ballot&&P.out.ballot.n===b.n;let body='';
   if(tab==='ban')body=`${p.mask?`<div class="maskbox">${maskSvg(p.masks||{})}${p.loops?`<p class="dim">Trống đã vang ${p.loops} lần</p>`:''}</div>`:''}
+    ${p.loops?`<button class="btn ${matLeft>0?'main':''}" data-act="mat">${matLeft>0?'Vẽ thêm một nét lên Lá Mặt':'Xem Lá Mặt của bạn'}</button>`:''}
+    ${tableHtml(p)}
     ${p.vong?`<section class="panel"><div class="dim">Vọng</div><h2>${esc(p.vong.body)}</h2></section>`:''}
     ${p.slips?`<section class="panel"><h2>Sáu phiếu, đã xáo</h2><div class="slips">${p.slips.map(s=>`<div class="slip ${s==='ve'?'ve':''}">${s==='ve'?'vẽ':'trắng'}</div>`).join('')}</div></section>`:''}
     ${open.length?`<h2>Thẻ trên bàn</h2><div class="grid">${[...open].reverse().map(c=>cardBtn(c,!seen.has(c.id))).join('')}</div>`:`<div class="empty">${p.phase?'Trên bàn chưa có thẻ nào.':'Chờ người dẫn mở màn.'}</div>`}`;
@@ -99,9 +130,17 @@ function playerHtml(){const p=P.pub,mine=P.mine||{cards:[],letters:[]};if(!p)ret
   if(tab==='phieu')body=!b?`<div class="empty">Chưa có phiếu nào. Khi người dẫn mở phiếu, nó hiện ở đây.</div>`:voted?`<div class="panel"><h2>Đã nộp phiếu</h2><p class="dim">Chờ đủ sáu người. Bạn còn đổi được tới khi phiếu được lật.</p><button class="btn" data-act="revote">Đổi phiếu</button></div>`
     :b.type==='ten'?`<div class="panel"><h2>Ai đã ra tay?</h2><p class="dim">Chỉ người dẫn thấy phiếu này.</p>${ROLES.map(r=>`<button class="btn" data-act="vote" data-v="${r[0]}">${r[1]}</button>`).join('')}<button class="btn" data-act="vote" data-v="khac">Người khác</button></div>`
     :`<div class="panel"><h2>Bạn đã nói hết chưa?</h2><p class="dim">Sáu phiếu được xáo rồi mới lật. Không ai biết phiếu nào của ai.</p><button class="btn" data-act="vote" data-v="trang">Mặt trắng: tôi đã nói</button><button class="btn" data-act="vote" data-v="ve">Mặt vẽ: tôi còn giấu</button></div>`;
+  if(tab==='phieu'&&p.loops>=2)body+=`<div class="panel"><h2>Nói kín với người dẫn</h2><p class="dim">Có điều khó nói trước bàn thì viết ở đây. Chỉ người dẫn đọc được.</p><textarea id="kin" maxlength="600" aria-label="Lời nhắn kín">${esc(P.out.kin||'')}</textarea><button class="btn" data-act="sendkin">Gửi kín</button></div>`;
   if(tab==='ghi')body=`<label>Ghi chú của bạn<textarea id="notes" style="min-height:46dvh" placeholder="Ai nói gì, lúc mấy giờ…">${esc(load(`hk-note-${me.room}-${me.role}`,''))}</textarea></label><p class="dim">Lưu trên máy này. Không ai thu được.</p><button class="btn" data-act="leave">Rời phòng</button>`;
   const t=(id,n,c)=>`<button data-act="tab" data-t="${id}" ${tab===id?'aria-current="page"':''}>${n}${c?`<b>${c}</b>`:''}</button>`;
-  return `<main>${body}</main><nav class="tabs" aria-label="Mục">${t('ban','Bàn',open.filter(c=>!seen.has(c.id)).length)}${t('toi','Của bạn',nOwn)}${t('phieu','Phiếu',b&&!voted?'!':0)}${t('ghi','Ghi chú')}</nav>`}
+  return `<main>${body}</main><nav class="tabs" aria-label="Mục">${t('ban','Bàn',open.filter(c=>!seen.has(c.id)).length||(matLeft>0?'!':0))}${t('toi','Của bạn',nOwn)}${t('phieu','Phiếu',b&&!voted?'!':0)}${t('ghi','Ghi chú')}</nav>`}
+
+/* những thứ đang nằm giữa bàn, ngoài thẻ */
+const tableHtml=p=>`${p.ruong?`<section class="giay nap"><div class="kick">Mặt trong nắp rương</div><p>${esc(p.ruong)}</p></section>`:''}
+  ${p.niem?`<section class="giay niem ${p.niem.st}"><div class="kick">Tờ niêm phong</div><p>${esc(p.niem.ngoai)}</p>${p.niem.st==='kin'?'<span class="dau">Chưa bóc</span>':`<p class="cuoi">${p.niem.st==='xe'?'Đã xé bỏ. Không ai đọc được nữa.':'Đã trao cho '+roleName(p.niem.to)+'.'}</p>`}</section>`:''}
+  ${p.so?`<section class="giay"><h3>Trang sổ Lưu chiếu</h3>${soTable(p.so)}</section>`:''}
+  ${p.mat?`<section class="stack"><h2>Sáu Lá Mặt</h2><div class="faces">${ROLES.map(r=>`<figure>${faceSvg(p.mat[r[0]],'',r[1])}<figcaption>${r[1]}</figcaption></figure>`).join('')}</div></section>`:''}
+  ${(p.bi||[]).length?`<section class="stack"><h2>Phong bì đã mở</h2>${[...p.bi].reverse().map(b=>`<div class="giay"><div class="kick">Ngoài bì: ${roleName(b.r)}</div><p>${esc(b.body)}</p></div>`).join('')}</section>`:''}`;
 
 /* ---------- người dẫn ---------- */
 let D=null,G=null,outs={};
@@ -109,15 +148,17 @@ async function decrypt(pw){if(!crypto.subtle){toast('Cần mở bằng https ho�
   const b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),x=window.HK_DATA;
   try{const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b(x.s),iterations:300000,hash:'SHA-256'},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
     return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(x.i)},k,b(x.c))))}catch{return null}}
-const freshGame=(room,pins)=>({room:room||'HK-'+(1000+rnd(9000)),pins:pins||Object.fromEntries(ROLES.map(r=>[r[0],String(1000+rnd(9000))])),game:Date.now(),phase:'',open:[],held:{},letters:{},back:[],masks:{},mask:false,loops:0,vong:null,ballot:null,slips:null,fx:null});
-function startGM(){view='gm';tab='dan';G=load('hk-gm',null)||freshGame();watchGM();push();render()}
-function watchGM(){outs={};net.watch(ROLES.map(r=>`${G.room}:${r[0]}:${G.pins[r[0]]}:out`),(k,s)=>{outs[k.split(':')[1]]=s;if($('#dlg').open){softRefresh=true;return}render()})}
+const onTable=()=>({bi:[],ruong:false,niem:null,so:false,mat:null});
+const freshGame=(room,pins)=>({room:room||'HK-'+(1000+rnd(9000)),pins:pins||Object.fromEntries(ROLES.map(r=>[r[0],String(1000+rnd(9000))])),game:Date.now(),phase:'',open:[],held:{},letters:{},back:[],masks:{},mask:false,loops:0,vong:null,ballot:null,slips:null,fx:null,...onTable()});
+function startGM(){view='gm';tab='dan';const old=load('hk-gm',null);G=old?{...onTable(),...old}:freshGame();watchGM();push();render()}
+function watchGM(){outs={};net.watch(ROLES.map(r=>`${G.room}:${r[0]}:${G.pins[r[0]]}:out`),(k,s)=>{const r=k.split(':')[1];outs[r]=s;if(G.so&&r==='vy')push();if($('#dlg').open){softRefresh=true;return}render()})}
 let softRefresh=false;$('#dlg').addEventListener('close',()=>{if(softRefresh){softRefresh=false;render()}});
 const cardOf=id=>D.cards.find(c=>c.id===id);
 const slim=c=>({id:c.id,title:c.title,body:c.body,svg:c.svg,combo:c.combo});
 let last={};
 async function push(){save('hk-gm',G);const st=D.steps.find(s=>s.id===G.phase);
-  const rows={[pubKey(G.room)]:{game:G.game,phase:G.phase,night:st?st.night:'',sub:st?st.sub:'',open:G.open.map(i=>slim(cardOf(i))),masks:G.masks,mask:G.mask,loops:G.loops,vong:G.vong,ballot:G.ballot&&{n:G.ballot.n,type:G.ballot.type},slips:G.slips,fx:G.fx}};
+  const rows={[pubKey(G.room)]:{game:G.game,phase:G.phase,night:st?st.night:'',sub:st?st.sub:'',open:G.open.map(i=>slim(cardOf(i))),masks:G.masks,mask:G.mask,loops:G.loops,vong:G.vong,ballot:G.ballot&&{n:G.ballot.n,type:G.ballot.type},slips:G.slips,fx:G.fx,bi:G.bi,ruong:G.ruong?D.ruong:null,niem:G.niem&&{...G.niem,ngoai:D.niemphong.ngoai},so:G.so?soRows(outs.vy?.so||G.soCu):null,mat:G.mat}};
+  if(G.so&&outs.vy?.so){G.soCu=soRows(outs.vy.so);save('hk-gm',G)}
   for(const [r] of ROLES)rows[`${G.room}:${r}:${G.pins[r]}`]={cards:Object.entries(G.held).filter(([i,w])=>w===r&&!G.open.includes(i)).map(([i])=>slim(cardOf(i))),letters:G.letters[r]||[]};
   const ch=Object.entries(rows).filter(([k,v])=>last[k]!==JSON.stringify(v));
   const res=await Promise.all(ch.map(async([k,v])=>{const ok=await net.set(k,v).catch(()=>false);if(ok)last[k]=JSON.stringify(v);return ok}));
@@ -130,7 +171,7 @@ function deal(p){const cs=D.cards.filter(c=>c.id[0]===p);cs.filter(c=>c.open).fo
   for(let t=0;t<200;t++){const seats=shuffle(ROLES.flatMap(r=>Array(per).fill(r[0]))),o=shuffle(rest);best=o.map((id,i)=>[id,seats[i]]);if(best.every(([i,r])=>D.avoid[i]!==r))break}
   best.forEach(([i,r])=>G.held[i]=r)}
 function step(id){const s=D.steps.find(x=>x.id===id);upd(()=>{
-  if(s.wipe){G.back=[...new Set([...G.open,...Object.keys(G.held)])];G.open=[];G.held={};G.letters={};G.ballot=null;G.slips=null}
+  if(s.wipe){G.back=[...new Set([...G.open,...Object.keys(G.held)])];G.open=[];G.held={};G.letters={};G.ballot=null;G.slips=null;Object.assign(G,onTable())}
   G.phase=id;if(s.deal)deal(s.deal);if(s.open)s.open.forEach(i=>{if(!G.open.includes(i))G.open.push(i)});
   if(s.diem){const ds=shuffle(D.diem.filter(d=>d.hoi===s.diem));ROLES.forEach((r,i)=>letter(r[0],{id:ds[i].id,title:'Điềm',body:[ds[i].body],note:'Làm kín trong Hồi này. Đừng nhận là mình. Không thích thì bỏ qua.'}))}
   if(s.mau)ROLES.forEach(r=>letter(r[0],{id:'M-'+r[0],title:'Mẩu nhớ',body:[D.mau[r[0]]],note:'Chỉ mình bạn biết.'}));
@@ -140,13 +181,19 @@ function gmHtml(){const cur=D.steps.findIndex(s=>s.id===G.phase),b=G.ballot;
   const votes=b?ROLES.map(r=>[r[0],outs[r[0]]?.ballot?.n===b.n?outs[r[0]].ballot.v:null]):[];const got=votes.filter(v=>v[1]).length;let body='';
   if(tab==='dan')body=`<div class="cols"><section class="stack"><h2>Tiến trình</h2><div class="steps">${D.steps.map((s,i)=>`<button class="btn ${i===cur?'on':''}" data-act="step" data-id="${s.id}"><span>${esc(s.name)}</span><span class="dim">${i===cur?'đang ở đây':i<cur?'đã qua':''}</span></button>`).join('')}</div></section>
    <section class="stack"><div class="panel"><h2>Phiếu kín</h2>${b?`<p>${b.type==='ten'?'Ai đã ra tay?':'Đã nói hết chưa?'} <strong>${got}/6</strong> đã nộp.</p>${b.type==='ten'?`<div class="list">${votes.map(([r,v])=>`<div class="li"><div>${roleName(r)}</div><div class="dim">${v?(roleName(v)||'Người khác'):'chưa nộp'}</div></div>`).join('')}</div>`:`<button class="btn main" data-act="flip" ${got<6?'disabled':''}>Xáo và lật cả sáu phiếu</button>`}<button class="btn" data-act="endballot">Đóng phiếu</button>`:`<div class="row"><button class="btn" data-act="ballot" data-v="ten">Bầu hung thủ</button><button class="btn" data-act="ballot" data-v="mat">Phiếu mặt trắng, mặt vẽ</button></div>`}
+     ${ROLES.some(r=>outs[r[0]]?.kin)?`<h3>Lời nhắn kín</h3><div class="list">${ROLES.filter(r=>outs[r[0]]?.kin).map(r=>`<div class="li"><div><strong>${r[1]}</strong><div>${esc(outs[r[0]].kin)}</div></div></div>`).join('')}</div>`:''}
      ${G.slips?`<div class="slips">${G.slips.map(s=>`<div class="slip ${s==='ve'?'ve':''}">${s==='ve'?'vẽ':'trắng'}</div>`).join('')}</div>`:''}</div>
    <div class="panel"><h2>Ba chốt</h2><div class="row"><div style="width:96px">${maskSvg(G.masks)}</div><div class="stack" style="flex:1;min-width:150px">${[['moc','Gỡ lớp mốc'],['den','Gỡ lớp đen'],['do','Gỡ lớp đỏ']].map(([k,n],i)=>`<button class="btn small" data-act="mask" data-v="${k}" ${G.masks[k]||(i&&!G.masks[['moc','den'][i-1]])?'disabled':''}>${G.masks[k]?'Đã gỡ':n}</button>`).join('')}</div></div>
      <button class="btn main" data-act="trong">Trống vang</button><p class="dim">Số lần trống vang: <strong style="color:var(--text)">${G.loops}</strong></p>
      <label>Phong bì chốt mốc<select data-chg="phongbi"><option value="">Mở phong bì của…</option>${ROLES.map(r=>`<option value="${r[0]}">${r[1]}</option>`).join('')}</select></label></div>
    <button class="btn" data-act="drum">Chỉ phát tiếng trống</button></section></div>`;
   if(tab==='the')body=['A','B','C','L'].map((p,i)=>`<section class="stack"><h2>${['Hồi 1','Hồi 2','Hồi 3','Phần cuối'][i]}</h2><div class="list panel">${D.cards.filter(c=>c.id[0]===p).map(c=>`<div class="li"><div><button class="name" data-act="gcard" data-id="${c.id}">${c.id}. ${esc(c.title)}</button><div class="dim">${esc(c.use)}</div></div><select data-chg="place" data-id="${c.id}" aria-label="Nơi đặt thẻ ${c.id}"><option value="">Úp</option><option value="ban" ${G.open.includes(c.id)?'selected':''}>Cả bàn</option>${ROLES.map(r=>`<option value="${r[0]}" ${!G.open.includes(c.id)&&G.held[c.id]===r[0]?'selected':''}>${r[1]}</option>`).join('')}</select></div>`).join('')}</div></section>`).join('');
-  if(tab==='thu')body=`<section class="stack"><h2>Sáu lá thư</h2><p class="dim">Đọc bằng giấy thì hay hơn. Nút Gửi đưa thư vào máy người nhận.</p><div class="panel list">${D.thu.map(t=>`<div class="li"><button class="name" data-act="gthu" data-id="${t.so}">${t.so}. ${esc(t.ten)}</button><button class="btn small" data-act="sendthu" data-id="${t.so}">${(G.letters[t.to]||[]).some(x=>x.id==='T'+t.so)?'Đã gửi':'Gửi'}</button></div>`).join('')}<div class="li"><button class="name" data-act="gniem">Tờ niêm phong</button><button class="btn small" data-act="sendniem">${(G.letters.cu||[]).some(x=>x.id==='NP')?'Đã gửi':'Gửi Mạc Cư'}</button></div></div></section>
+  if(tab==='thu')body=`<section class="stack"><h2>Sáu lá thư</h2><p class="dim">Gửi từng lá theo số. Người nhận đọc to trên máy mình, giấy tờ kèm theo nằm dưới thư.</p><button class="btn ${G.ruong?'':'main'}" data-act="ruong" ${G.ruong?'disabled':''}>${G.ruong?'Rương đã mở':'Mở rương cho cả bàn'}</button><div class="panel list">${D.thu.map(t=>`<div class="li"><button class="name" data-act="gthu" data-id="${t.so}">${t.so}. ${esc(t.ten)}</button><button class="btn small" data-act="sendthu" data-id="${t.so}">${(G.letters[t.to]||[]).some(x=>x.id==='T'+t.so)?'Đã gửi':'Gửi'}</button></div>`).join('')}</div></section>
+   <section class="panel"><h2>Tờ niêm phong</h2><p class="dim">${!G.niem?'Đặt lên bàn sau khi đọc xong thư số 6. Cả bàn chỉ thấy dòng ngoài bì.':G.niem.st==='kin'?'Đang nằm giữa bàn, chưa ai bóc. Chờ cả bàn quyết.':G.niem.st==='xe'?'Cả bàn đã bỏ tờ này.':'Đã trao cho '+roleName(G.niem.to)+'.'}</p>
+     <div class="row"><button class="btn" data-act="gniem">Xem bên trong</button>${!G.niem?'<button class="btn main" data-act="datniem">Đặt lên bàn</button>':G.niem.st==='kin'?'<button class="btn" data-act="xeniem">Xé bỏ</button>':'<button class="btn" data-act="datniem">Để lại lên bàn</button>'}</div>
+     ${G.niem?.st==='kin'?`<label>Trao cho<select data-chg="niem"><option value="">Chọn người mở</option>${ROLES.map(r=>`<option value="${r[0]}">${r[1]}</option>`).join('')}</select></label>`:''}</section>
+   <section class="panel"><h2>Bày lên bàn</h2><p class="dim">Trang sổ của Kiều Vy: đã ghi ${soRows(outs.vy?.so||G.soCu).filter(r=>r[0].trim()).length} trong 10 dòng.</p>
+     <div class="row"><button class="btn" data-act="bayso">${G.so?'Cất trang sổ':'Bày trang sổ'}</button><button class="btn" data-act="baymat">${G.mat?'Cất sáu Lá Mặt':'Bày sáu Lá Mặt'}</button></div></section>
    <section class="stack"><h2>Mẩu nhớ và điều phải nói</h2><div class="panel list">${ROLES.map(r=>`<div class="li"><div><strong>${r[1]}</strong><div class="dim">${esc(D.phaiNoi[r[0]])}</div></div></div>`).join('')}</div></section>`;
   if(tab==='phong')body=`<section class="panel"><div class="dim">Mã phòng</div><div class="count">${esc(G.room)}</div><p class="dim">Gửi mỗi người đúng đường dẫn của họ. Mở ra là vào thẳng vai.</p></section>
    <section class="panel list">${ROLES.map(r=>{const o=outs[r[0]];return `<div class="li"><div><strong>${r[1]}</strong><div class="dim">Mã riêng ${G.pins[r[0]]}. ${o?'Đã vào phòng':'Chưa vào'}</div></div><button class="btn small" data-act="link" data-v="${r[0]}">Chép link</button></div>`}).join('')}</section>
@@ -155,13 +202,13 @@ function gmHtml(){const cur=D.steps.findIndex(s=>s.id===G.phase),b=G.ballot;
   return `<main>${body}</main><nav class="tabs" aria-label="Mục">${t('dan','Dẫn')}${t('the','Thẻ')}${t('thu','Thư')}${t('phong','Phòng')}</nav>`}
 
 /* ---------- vẽ màn hình ---------- */
-function render(){if(view==='login')return login();if(document.activeElement?.id==='notes')return;
+function render(){if(view==='login')return login();if(['notes','kin'].includes(document.activeElement?.id))return;
   const p=view==='gm'?D.steps.find(s=>s.id===G.phase):P.pub;const y=scrollY;
   const title=p&&p.night?`<h1>${esc(p.night)}</h1><p class="dim">${esc(p.sub)}</p>`:`<h1>Đêm Hát Ké</h1><p class="dim">Chưa mở màn</p>`;
   $('#app').innerHTML=`<div class="curtain"></div><header class="top"><div>${title}${view==='player'?`<p>${roleName(me.role)}</p>`:''}</div><div id="net" class="net ${net.ok?'ok':'off'}">${net.ok?'Đã nối':'Đang nối'}</div></header>${view==='gm'?gmHtml():playerHtml()}`;scrollTo(0,y)}
 const ask=(title,text,act,label,data='')=>dialog(`<h2 id="dlgTitle">${esc(title)}</h2><p>${esc(text)}</p><div class="row"><button class="btn main" data-act="${act}" ${data}>${esc(label)}</button><button class="btn" data-act="close">Để sau</button></div>`);
-const letterView=l=>dialog(`<div class="letter stack"><h2 id="dlgTitle">${esc(l.title)}</h2>${l.body.map(b=>`<p>${esc(b)}</p>`).join('')}${l.note?`<p class="note" style="font-size:15px">${esc(l.note)}</p>`:''}</div>`);
-const thuOf=t=>({id:'T'+t.so,title:t.ten,body:t.body});
+const letterView=l=>dialog(`<div class="letter stack"><h2 id="dlgTitle">${esc(l.title)}</h2>${l.body.map(b=>`<p>${esc(b)}</p>`).join('')}${l.note?`<p class="note" style="font-size:15px">${esc(l.note)}</p>`:''}</div>${(l.giay||[]).map(g=>paper(g,view==='player')).join('')}`);
+const thuOf=t=>({id:'T'+t.so,title:t.ten,body:t.body,note:'Đọc to cho cả bàn, một lượt. Không đọc nổi thì nhờ người dẫn.',giay:t.giay});
 const acts={
  close(){$('#dlg').close()},mode(d){login(d.m)},tab(d){tab=d.t;scrollTo(0,0);render()},mirror(){$('#cj').classList.toggle('mirror')},
  card(d){const c=[...(P.pub?.open||[]),...(P.mine?.cards||[])].find(x=>x.id===d.id);if(!c)return;seeCard(c.id);const own=!P.pub.open.some(x=>x.id===c.id);cardView(c,own?'<p class="note">Chỉ bạn thấy thẻ này.</p>':'');render()},
@@ -176,8 +223,15 @@ const acts={
  gcard(d){const c=cardOf(d.id);cardView(c,`<p class="note">Để làm gì: ${esc(c.use)}</p>`)},
  gthu(d){letterView(thuOf(D.thu.find(t=>t.so==d.id)))},gniem(){letterView({title:'Tờ niêm phong',body:['Ngoài bì: '+D.niemphong.ngoai,...D.niemphong.trong]})},
  sendthu(d){const t=D.thu.find(t=>t.so==d.id);upd(()=>letter(t.to,thuOf(t)));toast('Đã gửi cho '+roleName(t.to))},
- sendniem(){ask('Gửi tờ niêm phong?','Mạc Cư sẽ đọc được bên trong ngay. Chỉ gửi khi người chơi đã quyết.','sendniem2','Gửi')},
- sendniem2(){$('#dlg').close();upd(()=>letter('cu',{id:'NP',title:'Tờ niêm phong',body:D.niemphong.trong}))},
+ datniem(){upd(()=>{ROLES.forEach(([r])=>{if(G.letters[r])G.letters[r]=G.letters[r].filter(x=>x.id!=='NP')});G.niem={st:'kin'}})},
+ xeniem(){ask('Xé tờ niêm phong?','Cả bàn sẽ thấy tờ giấy đã bị xé. Chỉ làm khi người chơi đã quyết.','xeniem2','Xé bỏ')},
+ xeniem2(){$('#dlg').close();upd(()=>{G.niem={st:'xe'}})},
+ traoniem(d){$('#dlg').close();upd(()=>{G.niem={st:'mo',to:d.v};letter(d.v,{id:'NP',title:'Tờ niêm phong',body:D.niemphong.trong,note:'Chỉ bạn đọc được. Nói ra hay không là tùy bạn.'})})},
+ ruong(){ask('Mở rương?','Cả bàn sẽ thấy dòng chữ trong nắp rương.','ruong2','Mở rương')},ruong2(){$('#dlg').close();upd(()=>{G.ruong=true})},
+ mobi(d){$('#dlg').close();upd(()=>{G.bi=[...G.bi.filter(b=>b.r!==d.v),{r:d.v,body:D.phongbi[d.v]}]});toast('Cả bàn đã thấy phong bì')},
+ bayso(){upd(()=>{G.so=!G.so})},baymat(){upd(()=>{G.mat=G.mat?null:Object.fromEntries(ROLES.map(r=>[r[0],strokes(outs[r[0]]?.mat)]))})},
+ mat(){drawFace()},keepnet(){if(!net1||strokes(P.out.mat).length>=P.pub.loops)return;const s=net1;net1='';$('#dlg').close();sendOut({mat:[...strokes(P.out.mat),s]}).then(ok=>toast(ok?'Đã giữ nét này':'Mất mạng, nét được lưu trên máy'));render()},
+ sendkin(){const v=$('#kin').value.trim();document.activeElement?.blur();sendOut({kin:v}).then(ok=>toast(ok?'Đã gửi kín':'Chưa gửi được, thử lại'))},
  ballot(d){upd(()=>{G.ballot={n:Date.now(),type:d.v};G.slips=null})},endballot(){upd(()=>{G.ballot=null})},
  flip(){upd(()=>{G.slips=shuffle(ROLES.map(r=>outs[r[0]].ballot.v));G.ballot=null})},
  mask(d){upd(()=>{G.masks[d.v]=true;G.vong=null;G.slips=null})},
@@ -190,7 +244,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 document.addEventListener('input',e=>{if(e.target.id==='notes')save(`hk-note-${me.room}-${me.role}`,e.target.value)});
 document.addEventListener('change',e=>{const d=e.target.dataset,v=e.target.value;
   if(d.chg==='place')upd(()=>{G.open=G.open.filter(x=>x!==d.id);delete G.held[d.id];if(v==='ban')G.open.push(d.id);else if(v)G.held[d.id]=v});
-  if(d.chg==='phongbi'&&v){dialog(`<div class="kick">Phong bì: ${roleName(v)}</div><h2 id="dlgTitle">${esc(D.phongbi[v])}</h2>`);e.target.value=''}});
+  if(d.chg==='phongbi'&&v){dialog(`<div class="kick">Phong bì: ${roleName(v)}. Chưa ai thấy</div><h2 id="dlgTitle">${esc(D.phongbi[v])}</h2><div class="row"><button class="btn main" data-act="mobi" data-v="${v}">Mở cho cả bàn</button><button class="btn" data-act="close">Để sau</button></div>`);e.target.value=''}
+  if(d.chg==='niem'&&v){ask('Trao cho '+roleName(v)+'?','Người này đọc được bên trong ngay. Chỉ trao khi người chơi đã quyết.','traoniem','Trao',`data-v="${v}"`);e.target.value=''}
+  if(d.so!==undefined){const a=soRows(P.out.so);a[+d.so][+d.c]=v;sendOut({so:a}).then(ok=>ok||toast('Mất mạng, chữ được lưu trên máy'))}});
 document.addEventListener('pointerdown',()=>audio(),{once:true});
 
 net.init();
