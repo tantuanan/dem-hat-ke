@@ -120,6 +120,7 @@ function playerHtml(){const p=P.pub,mine=P.mine||{cards:[],letters:[]};if(!p)ret
   const matLeft=(p.loops||0)-strokes(P.out.mat).length;
   const b=p.ballot,voted=b&&P.out.ballot&&P.out.ballot.n===b.n;let body='';
   if(tab==='ban')body=`${p.mask?`<div class="maskbox">${maskSvg(p.masks||{})}${p.loops?`<p class="dim">Trống đã vang ${p.loops} lần</p>`:''}</div>`:''}
+    ${p.ghe?`<figure class="ghe">${img(p.ghe,'','Cái ghế sau rèm trái')}<figcaption>Sau rèm trái</figcaption></figure>`:''}
     ${p.loops?`<button class="btn ${matLeft>0?'main':''}" data-act="mat">${matLeft>0?'Vẽ thêm một nét lên Lá Mặt':'Xem Lá Mặt của bạn'}</button>`:''}
     ${tableHtml(p)}
     ${p.vong?`<section class="panel"><div class="dim">Vọng</div><h2>${esc(p.vong.body)}</h2></section>`:''}
@@ -149,15 +150,15 @@ async function decrypt(pw){if(!crypto.subtle){toast('Cần mở bằng https ho�
   try{const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b(x.s),iterations:300000,hash:'SHA-256'},await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
     return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(x.i)},k,b(x.c))))}catch{return null}}
 const onTable=()=>({bi:[],ruong:false,niem:null,so:false,mat:null});
-const freshGame=(room,pins)=>({room:room||'HK-'+(1000+rnd(9000)),pins:pins||Object.fromEntries(ROLES.map(r=>[r[0],String(1000+rnd(9000))])),game:Date.now(),phase:'',open:[],held:{},letters:{},back:[],masks:{},mask:false,loops:0,vong:null,ballot:null,slips:null,fx:null,...onTable()});
-function startGM(){view='gm';tab='dan';const old=load('hk-gm',null);G=old?{...onTable(),...old}:freshGame();watchGM();push();render()}
+const freshGame=(room,pins)=>({room:room||'HK-'+(1000+rnd(9000)),pins:pins||Object.fromEntries(ROLES.map(r=>[r[0],String(1000+rnd(9000))])),game:Date.now(),phase:'',open:[],held:{},letters:{},back:[],masks:{},mask:false,loops:0,vong:null,ballot:null,slips:null,fx:null,ghe:0,...onTable()});
+function startGM(){view='gm';tab='dan';const old=load('hk-gm',null);G=old?{ghe:0,...onTable(),...old}:freshGame();watchGM();push();render()}
 function watchGM(){outs={};net.watch(ROLES.map(r=>`${G.room}:${r[0]}:${G.pins[r[0]]}:out`),(k,s)=>{const r=k.split(':')[1];outs[r]=s;if(G.so&&r==='vy')push();if($('#dlg').open){softRefresh=true;return}render()})}
 let softRefresh=false;$('#dlg').addEventListener('close',()=>{if(softRefresh){softRefresh=false;render()}});
 const cardOf=id=>D.cards.find(c=>c.id===id);
 const slim=c=>({id:c.id,title:c.title,body:c.body,svg:c.svg,combo:c.combo});
 let last={};
 async function push(){save('hk-gm',G);const st=D.steps.find(s=>s.id===G.phase);
-  const rows={[pubKey(G.room)]:{game:G.game,phase:G.phase,night:st?st.night:'',sub:st?st.sub:'',open:G.open.map(i=>slim(cardOf(i))),masks:G.masks,mask:G.mask,loops:G.loops,vong:G.vong,ballot:G.ballot&&{n:G.ballot.n,type:G.ballot.type},slips:G.slips,fx:G.fx,bi:G.bi,ruong:G.ruong?D.ruong:null,niem:G.niem&&{...G.niem,ngoai:D.niemphong.ngoai},so:G.so?soRows(outs.vy?.so||G.soCu):null,mat:G.mat}};
+  const rows={[pubKey(G.room)]:{game:G.game,phase:G.phase,night:st?st.night:'',sub:st?st.sub:'',open:G.open.map(i=>slim(cardOf(i))),masks:G.masks,mask:G.mask,loops:G.loops,vong:G.vong,ballot:G.ballot&&{n:G.ballot.n,type:G.ballot.type},slips:G.slips,fx:G.fx,ghe:D.ghe[G.ghe].svg,bi:G.bi,ruong:G.ruong?D.ruong:null,niem:G.niem&&{...G.niem,ngoai:D.niemphong.ngoai},so:G.so?soRows(outs.vy?.so||G.soCu):null,mat:G.mat}};
   if(G.so&&outs.vy?.so){G.soCu=soRows(outs.vy.so);save('hk-gm',G)}
   for(const [r] of ROLES)rows[`${G.room}:${r}:${G.pins[r]}`]={cards:Object.entries(G.held).filter(([i,w])=>w===r&&!G.open.includes(i)).map(([i])=>slim(cardOf(i))),letters:G.letters[r]||[]};
   const ch=Object.entries(rows).filter(([k,v])=>last[k]!==JSON.stringify(v));
@@ -172,7 +173,7 @@ function deal(p){const cs=D.cards.filter(c=>c.id[0]===p);cs.filter(c=>c.open).fo
   best.forEach(([i,r])=>G.held[i]=r)}
 function step(id){const s=D.steps.find(x=>x.id===id);upd(()=>{
   if(s.wipe){G.back=[...new Set([...G.open,...Object.keys(G.held)])];G.open=[];G.held={};G.letters={};G.ballot=null;G.slips=null;Object.assign(G,onTable())}
-  G.phase=id;if(s.deal)deal(s.deal);if(s.open)s.open.forEach(i=>{if(!G.open.includes(i))G.open.push(i)});
+  G.phase=id;if(s.ghe!==undefined)G.ghe=s.ghe;if(s.deal)deal(s.deal);if(s.open)s.open.forEach(i=>{if(!G.open.includes(i))G.open.push(i)});
   if(s.diem){const ds=shuffle(D.diem.filter(d=>d.hoi===s.diem));ROLES.forEach((r,i)=>letter(r[0],{id:ds[i].id,title:'Điềm',body:[ds[i].body],note:'Làm kín trong Hồi này. Đừng nhận là mình. Không thích thì bỏ qua.'}))}
   if(s.mau)ROLES.forEach(r=>letter(r[0],{id:'M-'+r[0],title:'Mẩu nhớ',body:[D.mau[r[0]]],note:'Chỉ mình bạn biết.'}));
   if(s.back)G.open=[...new Set([...G.open,...G.back])];if(s.mask)G.mask=true;if(s.fx)fire(s.night+'\n'+s.sub)});
@@ -186,6 +187,7 @@ function gmHtml(){const cur=D.steps.findIndex(s=>s.id===G.phase),b=G.ballot;
    <div class="panel"><h2>Ba chốt</h2><div class="row"><div style="width:96px">${maskSvg(G.masks)}</div><div class="stack" style="flex:1;min-width:150px">${[['moc','Gỡ lớp mốc'],['den','Gỡ lớp đen'],['do','Gỡ lớp đỏ']].map(([k,n],i)=>`<button class="btn small" data-act="mask" data-v="${k}" ${G.masks[k]||(i&&!G.masks[['moc','den'][i-1]])?'disabled':''}>${G.masks[k]?'Đã gỡ':n}</button>`).join('')}</div></div>
      <button class="btn main" data-act="trong">Trống vang</button><p class="dim">Số lần trống vang: <strong style="color:var(--text)">${G.loops}</strong></p>
      <label>Phong bì chốt mốc<select data-chg="phongbi"><option value="">Mở phong bì của…</option>${ROLES.map(r=>`<option value="${r[0]}">${r[1]}</option>`).join('')}</select></label></div>
+   <div class="panel"><h2>Cái ghế</h2><div class="row">${img(D.ghe[G.ghe].svg,'ghenho','Cái ghế người chơi đang thấy')}<div class="stack" style="flex:1;min-width:150px"><button class="btn small" data-act="ghe" ${G.ghe>=5?'disabled':''}>Đổi một nấc</button><select data-chg="ghe" aria-label="Dáng cái ghế">${D.ghe.map((x,i)=>`<option value="${i}" ${i===G.ghe?'selected':''}>${esc(x.ten)}</option>`).join('')}</select></div></div><p class="dim">Đổi lặng lẽ trên máy người chơi, không báo.</p></div>
    <button class="btn" data-act="drum">Chỉ phát tiếng trống</button></section></div>`;
   if(tab==='the')body=['A','B','C','L'].map((p,i)=>`<section class="stack"><h2>${['Hồi 1','Hồi 2','Hồi 3','Phần cuối'][i]}</h2><div class="list panel">${D.cards.filter(c=>c.id[0]===p).map(c=>`<div class="li"><div><button class="name" data-act="gcard" data-id="${c.id}">${c.id}. ${esc(c.title)}</button><div class="dim">${esc(c.use)}</div></div><select data-chg="place" data-id="${c.id}" aria-label="Nơi đặt thẻ ${c.id}"><option value="">Úp</option><option value="ban" ${G.open.includes(c.id)?'selected':''}>Cả bàn</option>${ROLES.map(r=>`<option value="${r[0]}" ${!G.open.includes(c.id)&&G.held[c.id]===r[0]?'selected':''}>${r[1]}</option>`).join('')}</select></div>`).join('')}</div></section>`).join('');
   if(tab==='thu')body=`<section class="stack"><h2>Sáu lá thư</h2><p class="dim">Gửi từng lá theo số. Người nhận đọc to trên máy mình, giấy tờ kèm theo nằm dưới thư.</p><button class="btn ${G.ruong?'':'main'}" data-act="ruong" ${G.ruong?'disabled':''}>${G.ruong?'Rương đã mở':'Mở rương cho cả bàn'}</button><div class="panel list">${D.thu.map(t=>`<div class="li"><button class="name" data-act="gthu" data-id="${t.so}">${t.so}. ${esc(t.ten)}</button><button class="btn small" data-act="sendthu" data-id="${t.so}">${(G.letters[t.to]||[]).some(x=>x.id==='T'+t.so)?'Đã gửi':'Gửi'}</button></div>`).join('')}</div></section>
@@ -234,9 +236,9 @@ const acts={
  sendkin(){const v=$('#kin').value.trim();document.activeElement?.blur();sendOut({kin:v}).then(ok=>toast(ok?'Đã gửi kín':'Chưa gửi được, thử lại'))},
  ballot(d){upd(()=>{G.ballot={n:Date.now(),type:d.v};G.slips=null})},endballot(){upd(()=>{G.ballot=null})},
  flip(){upd(()=>{G.slips=shuffle(ROLES.map(r=>outs[r[0]].ballot.v));G.ballot=null})},
- mask(d){upd(()=>{G.masks[d.v]=true;G.vong=null;G.slips=null})},
- trong(){upd(()=>{G.loops++;const v=D.vong[Math.min(G.loops,5)-1];G.vong={id:v.id,body:v.body};G.slips=null;G.ballot=null;fire('Đêm mười sáu.\nBảy suất cơm.')});setTimeout(()=>{const v=D.vong[Math.min(G.loops,5)-1];dialog(`<div class="kick">${v.id}. Đọc to</div><h2 id="dlgTitle">${esc(v.body)}</h2><p class="note">Gợi ý thêm: ${esc(v.use)}</p>`)},8800)},
- drum(){drum()},
+ mask(d){upd(()=>{G.masks[d.v]=true;if(d.v==='do')G.ghe=6;G.vong=null;G.slips=null})},
+ trong(){upd(()=>{G.loops++;G.ghe=[3,4,4,5][Math.min(G.loops,4)-1];const v=D.vong[Math.min(G.loops,5)-1];G.vong={id:v.id,body:v.body};G.slips=null;G.ballot=null;fire('Đêm mười sáu.\nBảy suất cơm.')});setTimeout(()=>{const v=D.vong[Math.min(G.loops,5)-1];dialog(`<div class="kick">${v.id}. Đọc to</div><h2 id="dlgTitle">${esc(v.body)}</h2><p class="note">Gợi ý thêm: ${esc(v.use)}</p>`)},8800)},
+ drum(){drum()},ghe(){upd(()=>{G.ghe=Math.min(G.ghe+1,5)})},
  link(d){const u=`${location.origin}${location.pathname}${location.search}#p=${G.room}&v=${d.v}&k=${G.pins[d.v]}`;navigator.clipboard?.writeText(u).then(()=>toast('Đã chép link của '+roleName(d.v)),()=>prompt('Chép link này:',u))??prompt('Chép link này:',u)},
  newgame(){ask('Bắt đầu ván mới?','Mọi thẻ úp lại, mã phòng và mã riêng đổi mới. Không hoàn tác được.','newgame2','Ván mới')},
  newgame2(){$('#dlg').close();G=freshGame();last={};watchGM();push();render()}};
@@ -245,6 +247,7 @@ document.addEventListener('input',e=>{if(e.target.id==='notes')save(`hk-note-${m
 document.addEventListener('change',e=>{const d=e.target.dataset,v=e.target.value;
   if(d.chg==='place')upd(()=>{G.open=G.open.filter(x=>x!==d.id);delete G.held[d.id];if(v==='ban')G.open.push(d.id);else if(v)G.held[d.id]=v});
   if(d.chg==='phongbi'&&v){dialog(`<div class="kick">Phong bì: ${roleName(v)}. Chưa ai thấy</div><h2 id="dlgTitle">${esc(D.phongbi[v])}</h2><div class="row"><button class="btn main" data-act="mobi" data-v="${v}">Mở cho cả bàn</button><button class="btn" data-act="close">Để sau</button></div>`);e.target.value=''}
+  if(d.chg==='ghe')upd(()=>{G.ghe=+v});
   if(d.chg==='niem'&&v){ask('Trao cho '+roleName(v)+'?','Người này đọc được bên trong ngay. Chỉ trao khi người chơi đã quyết.','traoniem','Trao',`data-v="${v}"`);e.target.value=''}
   if(d.so!==undefined){const a=soRows(P.out.so);a[+d.so][+d.c]=v;sendOut({so:a}).then(ok=>ok||toast('Mất mạng, chữ được lưu trên máy'))}});
 document.addEventListener('pointerdown',()=>audio(),{once:true});
