@@ -10,3 +10,4 @@ Web phát thẻ cho kịch bản sát *Đêm Hát Ké*: 6 người chơi, 1 ngư
 Chạy trên máy: `node tools/serve.mjs`, rồi mở `http://localhost:5180`. Thêm `?local=1` để thử nhiều tab mà không cần mạng.
 
 Đồng bộ qua bảng `room_states` trên Supabase, cấu hình trong `supabase-config.js`. Người dẫn phải mở bằng https hoặc localhost.
+ 
